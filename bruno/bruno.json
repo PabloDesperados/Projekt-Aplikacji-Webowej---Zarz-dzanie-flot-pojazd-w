@@ -1,0 +1,8 @@
+{
+  "version": "1",
+  "name": "FleetPulse API",
+  "type": "collection",
+  "environments": [
+    "environments/Lokalne.bru"
+  ]
+}

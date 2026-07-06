@@ -1,0 +1,19 @@
+meta {
+  name: Pobierz Pojazdy
+  type: http
+  seq: 3
+}
+
+get {
+  url: http://localhost:8080/api/vehicles
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+assert {
+  res.status: eq 200
+}

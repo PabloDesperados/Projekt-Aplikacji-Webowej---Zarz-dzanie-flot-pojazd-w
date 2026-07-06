@@ -1,0 +1,26 @@
+meta {
+  name: Utworz Pojazd
+  type: http
+  seq: 2
+}
+
+post {
+  url: http://localhost:8080/api/vehicles
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "plate_number": "WI-99999",
+    "model": "Scania R450"
+  }
+}
+
+assert {
+  res.status: eq 201
+}
