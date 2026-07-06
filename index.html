@@ -2,45 +2,145 @@
 <html lang="pl">
 <head>
     <meta charset="UTF-8">
-    <title>FleetPulse - Panel Kontrolny</title>
+    <title>FleetPulse - Panel Kontrolny Poziom III</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 30px; background: #f4f6f9; color: #333; }
-        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        h1, h2 { color: #1e293b; }
-        input, button { padding: 10px; margin: 5px 0; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
-        button { background: #2563eb; color: white; border: none; font-weight: bold; cursor: pointer; }
+        body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f4f6f9; color: #333; display: flex; justify-content: center; align-content: center; min-height: 100vh; }
+        .container { max-width: 900px; width: 100%; margin: 30px; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .login-box { max-width: 400px; margin: 100px auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.15); text-align: center; }
+        h1, h2, h3 { color: #1e293b; margin-top: 0; }
+        input, button { padding: 12px; margin: 8px 0; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; }
+        button { background: #2563eb; color: white; border: none; font-weight: bold; cursor: pointer; transition: background 0.2s; }
         button:hover { background: #1d4ed8; }
         .section { margin-top: 25px; padding-top: 20px; border-top: 2px solid #e2e8f0; }
-        pre { background: #1e293b; color: #38bdf8; padding: 15px; border-radius: 6px; overflow-x: auto; font-size: 14px; min-height: 50px; }
-        .status { font-weight: bold; margin-bottom: 10px; }
+        pre { background: #1e293b; color: #38bdf8; padding: 15px; border-radius: 6px; overflow-x: auto; font-size: 13px; max-height: 200px; }
+        .row { display: flex; gap: 10px; }
+        .row input, .row button { width: auto; flex: 1; margin: 0; }
+        .hidden { display: none !important; }
+        .grid { display: flex; gap: 20px; }
+        .col { flex: 1; background: #f8fafc; padding: 15px; border-radius: 6px; border: 1px solid #e2e8f0; }
     </style>
 </head>
 <body>
-<div class="container">
-    <h1>🚚 FleetPulse - Poziom III</h1>
-    <p>Aplikacja w języku Go z autoryzacją JWT oraz logowaniem statystyk w Dockerze.</p>
 
-    <div class="section">
-        <h2>🔑 Logowanie (Pobranie JWT)</h2>
-        <input type="text" id="username" placeholder="Użytkownik" value="admin">
-        <input type="password" id="password" placeholder="Hasło" value="admin123">
-        <button onclick="login()">Zaloguj i zapisz token</button>
-        <p class="status">Status tokenu: <span id="tokenStatus" style="color: red;">Brak tokenu (Zaloguj się)</span></p>
+<div id="loginView" class="login-box">
+    <h2>🚚 FleetPulse</h2>
+    <p style="color: #64748b; font-size: 14px;">Zaloguj się do systemu zarządzania flotą</p>
+    <input type="text" id="username" placeholder="Użytkownik" value="admin">
+    <input type="password" id="password" placeholder="Hasło" value="admin123">
+    <button onclick="login()">Zaloguj się</button>
+</div>
+
+<div id="mainView" class="container hidden">
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px;">
+        <h1>🚚 FleetPulse - Panel Główny</h1>
+        <button onclick="logout()" style="width: auto; background: #ef4444; padding: 8px 15px;">Wyloguj</button>
+    </div>
+    <p>Zalogowany jako: <b id="currentUserText" style="color: green;">-</b></p>
+
+    <div class="section" style="background: #eff6ff; padding: 15px; border-radius: 6px; border-top: none;">
+        <h3>➕ Dodaj nowy pojazd do floty</h3>
+        <div class="row">
+            <input type="text" id="plateNumber" placeholder="Np. WI-12345">
+            <input type="text" id="vehicleModel" placeholder="Np. Volvo FH16">
+            <button onclick="createVehicle()" style="background: #10b981;">Zapisz w bazie</button>
+        </div>
     </div>
 
     <div class="section">
-        <h2>📊 Dane w czasie rzeczywistym</h2>
-        <div style="display: flex; gap: 10px;">
-            <button onclick="fetchData('/api/vehicles')" style="background: #10b981;">📋 Pobierz Pojazdy</button>
-            <button onclick="fetchData('/api/stats')" style="background: #f59e0b;">📈 Pobierz Statystyki API</button>
+        <h3>⚡ Komunikacja Real-Time & gRPC</h3>
+        <div class="grid">
+            <div class="col">
+                <h4>📡 WebSockets: Telemetria GPS Live</h4>
+                <p style="font-size: 12px; color: #64748b;">Status połączenia: <span id="wsStatus" style="color: red; font-weight: bold;">Rozłączony</span></p>
+                <div style="background: #fff; padding: 10px; border: 1px solid #cbd5e1; font-family: monospace; font-size: 13px;">
+                    🚚 GPS: <span id="gpsData" style="font-weight: bold; color: #2563eb;">Oczekiwanie...</span>
+                </div>
+            </div>
+            <div class="col">
+                <h4>⚙️ Mikroserwis gRPC (Analityka)</h4>
+                <button onclick="fetchGrpcStats()" style="background: #6b21a8; padding: 8px;">Pobierz raport wydajności z gRPC</button>
+                <div style="margin-top: 8px; font-size: 13px;"> Wynik: <span id="grpcData" style="font-weight: bold;">-</span></div>
+            </div>
         </div>
-        <h3>📄 Wynik żądania JSON:</h3>
-        <pre id="output">// Kliknij przycisk powyżej, aby pobrać dane...</pre>
+    </div>
+
+    <div class="section">
+        <h3>📊 Dane i Statystyki API</h3>
+        <div style="display: flex; gap: 10px; margin-bottom: 10px;">
+            <button onclick="resetAndFetchVehicles()" style="background: #4b5563;">📋 Lista Pojazdów</button>
+            <button onclick="printPdfReport()" style="background: #0284c7;">📄 Pobierz Raport PDF</button>
+            <button onclick="fetchData('/api/stats')" style="background: #f59e0b;">📈 Logi API (Live Audit)</button>
+        </div>
+        
+        <div id="vehiclesWrapper" class="hidden" style="background: #f1f5f9; padding: 15px; border-radius: 6px; margin-bottom: 10px;">
+            <h4>Zarejestrowane pojazdy:</h4>
+            <ul id="vehiclesList" style="padding-left: 20px; margin: 0;"></ul>
+            <button id="loadMoreBtn" onclick="loadMoreVehicles()" style="background: #0284c7; margin-top: 10px; padding: 6px 12px; width: auto; font-size: 13px;">⬇️ Pokaż więcej pojazdów</button>
+        </div>
+
+        <pre id="output">// Wybierz operację powyżej...</pre>
     </div>
 </div>
 
 <script>
     let jwtToken = "";
+    let socket = null;
+    let currentOffset = 0;
+    const pageLimit = 5;
+
+    function resetAndFetchVehicles() {
+        // Resetujemy licznik, czyścimy listę i pokazujemy kontener
+        currentOffset = 0;
+        document.getElementById('vehiclesList').innerHTML = "";
+        document.getElementById('vehiclesWrapper').classList.remove('hidden');
+        document.getElementById('output').innerText = "Pobieranie listy pojazdów...";
+        
+        loadMoreVehicles();
+    }
+
+    async function loadMoreVehicles() {
+        try {
+            const res = await fetch(`/api/vehicles?limit=${pageLimit}&offset=${currentOffset}`, {
+                headers: { 'Authorization': 'Bearer ' + jwtToken }
+            });
+            const vehicles = await res.json();
+
+            const listContainer = document.getElementById('vehiclesList');
+            
+            if (!vehicles || vehicles.length === 0) {
+                if (currentOffset === 0) {
+                    listContainer.innerHTML = "<li>Brak pojazdów w bazie danych.</li>";
+                }
+                document.getElementById('loadMoreBtn').classList.add('hidden');
+                document.getElementById('output').innerText = "Wszystkie pojazdy zostały załadowane.";
+                return;
+            }
+
+            // Renderujemy elementy na liście
+            vehicles.forEach(v => {
+                const li = document.createElement('li');
+                li.style.padding = "4px 0";
+                li.innerHTML = `🆔 ID: <b>${v.id}</b> | 🚛 Model: <b>${v.model}</b> | 🔢 Rejestracja: <span style="color:#2563eb; font-weight:bold;">${v.plate_number}</span>`;
+                listContainer.appendChild(li);
+            });
+
+            // Zwiększamy offset o liczbę pobranych elementów
+            currentOffset += vehicles.length;
+            
+            // Jeśli pobraliśmy mniej niż limit, to znaczy że to koniec danych
+            if (vehicles.length < pageLimit) {
+                document.getElementById('loadMoreBtn').classList.add('hidden');
+            } else {
+                document.getElementById('loadMoreBtn').classList.remove('hidden');
+            }
+            
+            document.getElementById('output').innerText = `Załadowano pojazdy (Offset: ${currentOffset})`;
+
+        } catch (err) {
+            console.error(err);
+            document.getElementById('output').innerText = "Błąd pobierania danych.";
+        }
+    }
 
     async function login() {
         const u = document.getElementById('username').value;
@@ -56,39 +156,199 @@
             if(res.ok) {
                 const data = await res.json();
                 jwtToken = data.token;
-                document.getElementById('tokenStatus').innerText = "Aktywny (Zalogowano!)";
-                document.getElementById('tokenStatus').style.color = "green";
-                document.getElementById('output').innerText = "Pomyślnie wygenerowano token JWT:\n\n" + jwtToken;
+                
+                // Przełączenie widoków
+                document.getElementById('loginView').classList.add('hidden');
+                document.getElementById('mainView').classList.remove('hidden');
+                document.getElementById('currentUserText').innerText = u;
+                
+                document.getElementById('output').innerText = "Autoryzacja udana. Token JWT zapisany w pamięci.";
+                
+                // Uruchomienie WebSockets po zalogowaniu
+                connectWebsocket();
             } else {
-                alert("Błąd logowania!");
+                alert("Błąd logowania! Sprawdź poświadczenia.");
             }
-        } catch (err) {
-            console.error(err);
-        }
+        } catch (err) { console.error(err); }
     }
 
-    async function fetchData(url) {
-        if(!jwtToken) {
-            alert("Najpierw musisz się zalogować, aby pobrać token JWT!");
-            return;
-        }
+    function printPdfReport() {
+        // Tworzymy nowe okno przeglądarki, które posłuży jako szablon do wydruku PDF
+        const printWindow = window.open('', '_blank');
+        const vehiclesHtml = document.getElementById('vehiclesList').innerHTML;
+        const currentTime = new Date().toLocaleString('pl-PL');
+        const currentUser = document.getElementById('currentUserText').innerText;
 
-        try {
-            const res = await fetch(url, {
-                method: 'GET',
-                headers: { 'Authorization': 'Bearer ' + jwtToken }
-            });
+        printWindow.document.write(`
+            <html>
+            <head>
+                <title>FleetPulse - Raport Stanu Floty</title>
+                <style>
+                    body { font-family: Arial, sans-serif; padding: 40px; color: #333; }
+                    .header { border-bottom: 3px solid #2563eb; padding-bottom: 15px; margin-bottom: 30px; }
+                    h1 { color: #1e293b; margin: 0; }
+                    .meta { font-size: 12px; color: #64748b; margin-top: 5px; }
+                    ul { padding-left: 20px; line-height: 1.8; }
+                    li { margin-bottom: 8px; font-size: 14px; }
+                    .footer { margin-top: 50px; border-top: 1px solid #e2e8f0; padding-top: 10px; font-size: 11px; color: #94a3b8; text-align: center; }
+                </style>
+            </head>
+            <body>
+                <div class="header">
+                    <h1>🚚 FleetPulse – Raport Operacyjny Floty</h1>
+                    <div class="meta">Wygenerowano dnia: <b>${currentTime}</b> | Sporządził dyspozytor: <b>${currentUser}</b></div>
+                </div>
+                <h3>Lista aktywnych jednostek transportowych w bazie danych:</h3>
+                <ul>
+                    ${vehiclesHtml || "<li>Brak załadowanych pojazdów. Przed wygenerowaniem raportu kliknij 'Lista Pojazdów'.</li>"}
+                </ul>
+                <div class="footer">
+                    System FleetPulse v1.0.0. Dokument wygenerowany automatycznie na żądanie interfejsu API.
+                </div>
+                <script>
+                    // Automatyczne wywołanie systemowego okna zapisu do PDF/Wydruku natychmiast po otwarciu
+                    window.onload = function() { window.print(); window.close(); }
+                <\/script>
+            </body>
+            </html>
+        `);
+        printWindow.document.close();
+    }
 
-            if (res.status === 401) {
-                document.getElementById('output').innerText = "401 Unauthorized - Brak lub niepoprawny token!";
+    function logout() {
+        jwtToken = "";
+        if(socket) socket.close();
+        document.getElementById('mainView').classList.add('hidden');
+        document.getElementById('loginView').classList.remove('hidden');
+    }
+
+    function connectWebsocket() {
+        // Tworzenie połączenia WebSocket z serwerem Go
+        const loc = window.location;
+        const wsUri = (loc.protocol === "https:" ? "wss:" : "ws:") + "//" + loc.host + "/api/ws";
+        
+        socket = new WebSocket(wsUri);
+        
+        socket.onopen = () => {
+            document.getElementById('wsStatus').innerText = "Połączony (Live)";
+            document.getElementById('wsStatus').style.color = "green";
+        };
+        
+        let showAllGps = false;
+
+        socket.onmessage = (event) => {
+            const vehicles = JSON.parse(event.data);
+            const container = document.getElementById('gpsData');
+            
+            if (!vehicles || vehicles.length === 0) {
+                container.innerHTML = `<span style="color: #dc2626; font-weight: bold;">⚠️ Brak aktywnych pojazdów we flocie.</span>`;
                 return;
             }
 
+            container.innerHTML = "";
+            
+            // Ile pojazdów jest renderowanych na ekranie
+            const maxVisible = 3;
+            const vehiclesToRender = showAllGps ? vehicles : vehicles.slice(0, maxVisible);
+
+            // Render wybranych pojazdy
+            vehiclesToRender.forEach(v => {
+                const item = document.createElement('div');
+                item.style.padding = "6px 0";
+                item.style.borderBottom = "1px dashed #cbd5e1";
+                item.style.fontSize = "12px";
+                item.innerHTML = `
+                    🚛 <b>${v.model}</b> (<span style="color: #2563eb;">${v.plate}</span>) 
+                    | 📍 Szer: <b>${v.lat.toFixed(5)}</b>, Dł: <b>${v.lng.toFixed(5)}</b> 
+                    | Status: <span style="background:#e2e8f0; padding:2px 6px; border-radius:4px; font-weight:bold;">${v.status}</span>
+                `;
+                container.appendChild(item);
+            });
+
+            // Jeśli aut jest więcej niż 3 i użytkownik jeszcze nie kliknął rozszerzenia
+            if (vehicles.length > maxVisible && !showAllGps) {
+                const moreCount = vehicles.length - maxVisible;
+                
+                const moreBtn = document.createElement('button');
+                moreBtn.innerText = `... i ${moreCount} więcej (Kliknij, aby rozwinąć)`;
+                moreBtn.style.background = "#0284c7";
+                moreBtn.style.color = "white";
+                moreBtn.style.border = "none";
+                moreBtn.style.padding = "4px 8px";
+                moreBtn.style.marginTop = "8px";
+                moreBtn.style.fontSize = "11px";
+                moreBtn.style.cursor = "pointer";
+                moreBtn.style.borderRadius = "4px";
+                moreBtn.style.width = "auto";
+                
+                // Po kliknięciu zmienia się flaga na true – od teraz renderują się wszystkie
+                moreBtn.onclick = () => { showAllGps = true; };
+                
+                container.appendChild(moreBtn);
+            } else if (showAllGps) {
+                // Opcjonalny przycisk powrotu do zwiniętego widoku
+                const hideBtn = document.createElement('button');
+                hideBtn.innerText = ` Zwiń listę do 3 pojazdów`;
+                hideBtn.style.background = "#64748b";
+                hideBtn.style.color = "white";
+                hideBtn.style.border = "none";
+                hideBtn.style.padding = "4px 8px";
+                hideBtn.style.marginTop = "8px";
+                hideBtn.style.fontSize = "11px";
+                hideBtn.style.cursor = "pointer";
+                hideBtn.style.borderRadius = "4px";
+                hideBtn.style.width = "auto";
+                
+                hideBtn.onclick = () => { showAllGps = false; };
+                container.appendChild(hideBtn);
+            }
+        };
+        
+        socket.onclose = () => {
+            document.getElementById('wsStatus').innerText = "Rozłączony";
+            document.getElementById('wsStatus').style.color = "red";
+        };
+    }
+
+    async function fetchGrpcStats() {
+        try {
+            // Zapytanie do endpointu gRPC
+            const res = await fetch('/api/stats/grpc', {
+                headers: { 'Authorization': 'Bearer ' + jwtToken }
+            });
+            const data = await res.json();
+            document.getElementById('grpcData').innerText = `Śr. spalanie floty: ${data.avg_fuel} l/100km, Zużycie: ${data.efficiency_score}%`;
+        } catch (err) { alert("Błąd gRPC"); }
+    }
+
+    async function createVehicle() {
+        const plate = document.getElementById('plateNumber').value;
+        const model = document.getElementById('vehicleModel').value;
+
+        if(!plate || !model) return alert("Uzupełnij pola!");
+
+        try {
+            const res = await fetch('/api/vehicles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + jwtToken },
+                body: JSON.stringify({ plate_number: plate, model: model })
+            });
+
+            if(res.ok) {
+                const data = await res.json();
+                document.getElementById('output').innerText = "Dodano pojazd:\n" + JSON.stringify(data, null, 2);
+                document.getElementById('plateNumber').value = "";
+                document.getElementById('vehicleModel').value = "";
+            }
+        } catch(err) { console.error(err); }
+    }
+
+    async function fetchData(url) {
+        try {
+            const res = await fetch(url, { headers: { 'Authorization': 'Bearer ' + jwtToken } });
             const data = await res.json();
             document.getElementById('output').innerText = JSON.stringify(data, null, 2);
-        } catch (err) {
-            document.getElementById('output').innerText = "Błąd połączenia: " + err;
-        }
+        } catch (err) { console.error(err); }
     }
 </script>
 </body>

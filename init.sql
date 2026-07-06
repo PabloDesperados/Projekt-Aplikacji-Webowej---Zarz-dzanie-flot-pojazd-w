@@ -15,6 +15,14 @@ INSERT INTO users (username, password)
 VALUES ('admin', 'admin123') 
 ON CONFLICT (username) DO NOTHING;
 
+INSERT INTO users (username, password) 
+VALUES ('jan', 'kierowca123') 
+ON CONFLICT (username) DO NOTHING;
+
+INSERT INTO users (username, password) 
+VALUES ('pawel', 'kierowca456') 
+ON CONFLICT (username) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS api_logs (
     id SERIAL PRIMARY KEY,
     username VARCHAR(50) NOT NULL,

@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: FleetPulse API
+  description: Backendowy system klasy Fleet Management napisany w języku Go. Projekt demonstracyjny poziomu III zawierający autoryzację JWT, zarządzanie flotą (CRUD) z server-side pagination, komunikację WebSocket czasu rzeczywistego oraz integrację z mikroserwisem analitycznym gRPC.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Lokalner serwer deweloperski
+paths:
+  /api/login:
+    post:
+      summary: Autoryzacja użytkownika i pobranie tokenu JWT
+      tags:
+        - Autoryzacja
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  example: admin
+                password:
+                  type: string
+                  example: admin123
+              required:
+                - username
+                - password
+      responses:
+        '200':
+          description: Pomyślne logowanie. Zwraca token JWT.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        '401':
+          description: Niepoprawne dane logowania
+
+  /api/vehicles:
+    get:
+      summary: Pobranie listy pojazdów we flocie ze stronicowaniem (Pagination)
+      tags:
+        - Pojazdy
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          description: Maksymalna liczba zwracanych pojazdów w jednej paczce (domyślnie 5)
+          required: false
+          schema:
+            type: integer
+            example: 5
+        - name: offset
+          in: query
+          description: Przesunięcie (liczba pomijanych rekordów od początku, domyślnie 0)
+          required: false
+          schema:
+            type: integer
+            example: 0
+      responses:
+        '200':
+          description: Stronicowana lista pojazdów pobrana pomyślnie
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Vehicle'
+        '401':
+          description: Brak autoryzacji lub niepoprawny token JWT
+
+    post:
+      summary: Dodanie nowego pojazdu do floty (CRUD)
+      tags:
+        - Pojazdy
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plate_number:
+                  type: string
+                  example: "WI-12345"
+                model:
+                  type: string
+                  example: "Volvo FH16"
+              required:
+                - plate_number
+                - model
+      responses:
+        '201':
+          description: Pojazd został pomyślnie dodany do bazy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+        '400':
+          description: Nieprawidłowe dane wejściowe lub duplikacja numeru rejestracyjnego
+        '401':
+          description: Brak autoryzacji
+
+  /api/stats:
+    get:
+      summary: Pobranie logów i statystyk wykorzystania API w czasie rzeczywistym
+      tags:
+        - Analityka i Audyt
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Pomyślne pobranie rejestru zdarzeń (Audit Trail) z bazy PostgreSQL
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiLog'
+        '401':
+          description: Brak autoryzacji
+
+  /api/stats/grpc:
+    get:
+      summary: Pobranie raportu wydajności floty z mikroserwisu analitycznego (gRPC)
+      tags:
+        - Analityka i Audyt
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Pomyślnie odebrano binarne dane z mikroserwisu via gRPC i zmapowano na format JSON
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  avg_fuel:
+                    type: number
+                    example: 31.4
+                  efficiency_score:
+                    type: integer
+                    example: 94
+                  source:
+                    type: string
+                    example: "Analytics Service (via gRPC)"
+        '401':
+          description: Brak autoryzacji
+
+  /api/ws:
+    get:
+      summary: Ustanowienie dwukierunkowego połączenia strumieniowego (Telemetria GPS)
+      tags:
+        - Komunikacja Real-Time
+      description: Endpoint dokonuje podbicia protokołu (Protocol Upgrade) z HTTP na WebSocket. Strumieniuje w czasie rzeczywistym (co 1s) tablicę obiektów z koordynatami i statusem wszystkich pojazdów z bazy danych.
+      responses:
+        '101':
+          description: Switching Protocols (Pomyślne nawiązanie stałego połączenia WebSocket)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VehicleLiveTelemetry'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Wklej swój token JWT w formacie 'Bearer <token>', aby uzyskać dostęp do zabezpieczonych zasobów.
+  schemas:
+    Vehicle:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        plate_number:
+          type: string
+          example: "WI-12345"
+        model:
+          type: string
+          example: "Volvo FH16"
+    ApiLog:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 39
+        username:
+          type: string
+          example: "jan"
+        endpoint:
+          type: string
+          example: "/api/vehicles"
+        method:
+          type: string
+          example: "POST"
+        ip_address:
+          type: string
+          example: "[::1]:56312"
+        accessed_at:
+          type: string
+          format: date-time
+          example: "2026-07-06T12:59:18Z"
+    VehicleLiveTelemetry:
+      type: object
+      properties:
+        plate:
+          type: string
+          example: "WI-12345"
+        model:
+          type: string
+          example: "Volvo FH16"
+        lat:
+          type: number
+          format: float
+          example: 52.22975
+        lng:
+          type: number
+          format: float
+          example: 21.01224
+        status:
+          type: string
+          example: "W TRASIE"
