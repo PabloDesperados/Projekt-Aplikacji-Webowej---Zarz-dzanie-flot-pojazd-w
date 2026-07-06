@@ -14,3 +14,12 @@ CREATE TABLE IF NOT EXISTS vehicles (
 INSERT INTO users (username, password) 
 VALUES ('admin', 'admin123') 
 ON CONFLICT (username) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS api_logs (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(50) NOT NULL,
+    endpoint VARCHAR(100) NOT NULL,
+    method VARCHAR(10) NOT NULL,
+    ip_address VARCHAR(45) NOT NULL,
+    accessed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

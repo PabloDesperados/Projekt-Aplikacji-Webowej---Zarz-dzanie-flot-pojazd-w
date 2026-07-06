@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -36,7 +37,21 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
+// Struktura do wyciągania statystyk w celach demonstracyjnych
+type ApiLog struct {
+	ID         int       `json:"id"`
+	Username   string    `json:"username"`
+	Endpoint   string    `json:"endpoint"`
+	Method     string    `json:"method"`
+	IPAddress  string    `json:"ip_address"`
+	AccessedAt time.Time `json:"accessed_at"`
+}
+
 var db *sql.DB
+
+type contextKey string
+
+const usernameKey contextKey = "username"
 
 func main() {
 	var err error
@@ -47,7 +62,6 @@ func main() {
 	}
 	defer db.Close()
 
-	// KROK Z POZIOMU II: Wczytanie skryptu inicjalizującego z pliku
 	initScript, err := os.ReadFile("init.sql")
 	if err != nil {
 		log.Fatal("Nie można odczytać pliku init.sql: ", err)
@@ -63,21 +77,25 @@ func main() {
 	// Endpointy publiczne
 	r.Post("/api/login", loginHandler)
 
-	// Endpointy prywatne - ZABEZPIECZONE PRZEZ JWT (Poziom II)
-	r.Route("/api/vehicles", func(r chi.Router) {
-		r.Use(jwtMiddleware) // Każde żądanie poniżej musi mieć poprawny token!
+	// Zabezpieczona strefa API z pełnym systemem logowania statystyk (Poziom III)
+	r.Route("/api", func(r chi.Router) {
+		r.Use(jwtMiddleware)        // 1. Sprawdź czy użytkownik ma uprawnienia
+		r.Use(statisticsMiddleware) // 2. Zaloguj jego aktywność w bazie danych (Poziom III)
 
-		r.Get("/", getVehicles)
-		r.Post("/", createVehicle)
-		r.Put("/{id}", updateVehicle)
-		r.Delete("/{id}", deleteVehicle)
+		r.Get("/vehicles", getVehicles)
+		r.Post("/vehicles", createVehicle)
+		r.Put("/vehicles/{id}", updateVehicle)
+		r.Delete("/vehicles/{id}", deleteVehicle)
+
+		// Ekstra endpoint do pokazania doktorowi zgromadzonych statystyk!
+		r.Get("/stats", getStatsHandler)
 	})
 
-	fmt.Println("Serwer FleetPulse (Poziom II - JWT) działa na porcie :8080...")
+	fmt.Println("Serwer FleetPulse (Poziom III - JWT + Stats) działa na porcie :8080...")
 	log.Fatal(http.ListenAndServe(":8080", r))
 }
 
-// --- MIDDLEWARE JWT (Autoryzacja Poziomu II) ---
+// --- MIDDLEWARE JWT ---
 func jwtMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
@@ -100,23 +118,50 @@ func jwtMiddleware(next http.Handler) http.Handler {
 		})
 
 		if err != nil || !token.Valid {
-			http.Error(w, "Nieautoryzowany: Niepoprawny lub wygasły token token JWT", http.StatusUnauthorized)
+			http.Error(w, "Nieautoryzowany: Niepoprawny token JWT", http.StatusUnauthorized)
 			return
+		}
+
+		// Przekazujemy username do kontekstu żądania, żeby pobrało go middleware statystyk
+		ctx := context.WithValue(r.Context(), usernameKey, claims.Username)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// --- POZIOM III: MIDDLEWARE STATYSTYK I LOGÓW INTERFEJSU API ---
+func statisticsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Wyciągamy użytkownika z kontekstu (ustawionego wcześniej przez JWT)
+		username, ok := r.Context().Value(usernameKey).(string)
+		if !ok {
+			username = "unknown"
+		}
+
+		endpoint := r.URL.Path
+		method := r.Method
+		ipAddress := r.RemoteAddr
+
+		// Zapis statystyk bezpośrednio do bazy danych PostgreSQL
+		_, err := db.Exec(
+			"INSERT INTO api_logs (username, endpoint, method, ip_address) VALUES ($1, $2, $3, $4)",
+			username, endpoint, method, ipAddress,
+		)
+		if err != nil {
+			log.Println("Błąd podczas zapisywania statystyk API do bazy: ", err)
 		}
 
 		next.ServeHTTP(w, r)
 	})
 }
 
-// --- OBSŁUGA LOGOWANIA (Generowanie JWT) ---
+// --- OBSŁUGA LOGOWANIA ---
 func loginHandler(w http.ResponseWriter, r *http.Request) {
 	var creds LoginCredentials
 	if err := json.NewDecoder(r.Body).Decode(&creds); err != nil {
-		http.Error(w, "Zły format danych wejściowych", http.StatusBadRequest)
+		http.Error(w, "Zły format danych", http.StatusBadRequest)
 		return
 	}
 
-	// Weryfikacja użytkownika z bazą danych
 	var dbPassword string
 	err := db.QueryRow("SELECT password FROM users WHERE username = $1", creds.Username).Scan(&dbPassword)
 	if err != nil || dbPassword != creds.Password {
@@ -124,7 +169,6 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Tworzenie tokenu ważnego przez 15 minut
 	expirationTime := time.Now().Add(15 * time.Minute)
 	claims := &Claims{
 		Username: creds.Username,
@@ -144,7 +188,28 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"token": tokenString})
 }
 
-// --- TRADYCYJNY CRUD (Pojazdy) ---
+// --- ENDPOINT DO POKAZANIA STATYSTYK (POZIOM III) ---
+func getStatsHandler(w http.ResponseWriter, r *http.Request) {
+	rows, err := db.Query("SELECT id, username, endpoint, method, ip_address, accessed_at FROM api_logs ORDER BY accessed_at DESC")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	logs := []ApiLog{}
+	for rows.Next() {
+		var l ApiLog
+		if err := rows.Scan(&l.ID, &l.Username, &l.Endpoint, &l.Method, &l.IPAddress, &l.AccessedAt); err == nil {
+			logs = append(logs, l)
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(logs)
+}
+
+// --- CRUD POJAZDÓW ---
 func getVehicles(w http.ResponseWriter, r *http.Request) {
 	rows, err := db.Query("SELECT id, plate_number, model FROM vehicles")
 	if err != nil {
