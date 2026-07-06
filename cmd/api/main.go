@@ -77,6 +77,11 @@ func main() {
 	// Endpointy publiczne
 	r.Post("/api/login", loginHandler)
 
+	// frontend
+	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "index.html")
+	})
+
 	// Zabezpieczona strefa API z pełnym systemem logowania statystyk (Poziom III)
 	r.Route("/api", func(r chi.Router) {
 		r.Use(jwtMiddleware)        // 1. Sprawdź czy użytkownik ma uprawnienia

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>FleetPulse - Panel Kontrolny</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 30px; background: #f4f6f9; color: #333; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h1, h2 { color: #1e293b; }
+        input, button { padding: 10px; margin: 5px 0; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        button { background: #2563eb; color: white; border: none; font-weight: bold; cursor: pointer; }
+        button:hover { background: #1d4ed8; }
+        .section { margin-top: 25px; padding-top: 20px; border-top: 2px solid #e2e8f0; }
+        pre { background: #1e293b; color: #38bdf8; padding: 15px; border-radius: 6px; overflow-x: auto; font-size: 14px; min-height: 50px; }
+        .status { font-weight: bold; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🚚 FleetPulse - Poziom III</h1>
+    <p>Aplikacja w języku Go z autoryzacją JWT oraz logowaniem statystyk w Dockerze.</p>
+
+    <div class="section">
+        <h2>🔑 Logowanie (Pobranie JWT)</h2>
+        <input type="text" id="username" placeholder="Użytkownik" value="admin">
+        <input type="password" id="password" placeholder="Hasło" value="admin123">
+        <button onclick="login()">Zaloguj i zapisz token</button>
+        <p class="status">Status tokenu: <span id="tokenStatus" style="color: red;">Brak tokenu (Zaloguj się)</span></p>
+    </div>
+
+    <div class="section">
+        <h2>📊 Dane w czasie rzeczywistym</h2>
+        <div style="display: flex; gap: 10px;">
+            <button onclick="fetchData('/api/vehicles')" style="background: #10b981;">📋 Pobierz Pojazdy</button>
+            <button onclick="fetchData('/api/stats')" style="background: #f59e0b;">📈 Pobierz Statystyki API</button>
+        </div>
+        <h3>📄 Wynik żądania JSON:</h3>
+        <pre id="output">// Kliknij przycisk powyżej, aby pobrać dane...</pre>
+    </div>
+</div>
+
+<script>
+    let jwtToken = "";
+
+    async function login() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+
+        try {
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: u, password: p })
+            });
+            
+            if(res.ok) {
+                const data = await res.json();
+                jwtToken = data.token;
+                document.getElementById('tokenStatus').innerText = "Aktywny (Zalogowano!)";
+                document.getElementById('tokenStatus').style.color = "green";
+                document.getElementById('output').innerText = "Pomyślnie wygenerowano token JWT:\n\n" + jwtToken;
+            } else {
+                alert("Błąd logowania!");
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    async function fetchData(url) {
+        if(!jwtToken) {
+            alert("Najpierw musisz się zalogować, aby pobrać token JWT!");
+            return;
+        }
+
+        try {
+            const res = await fetch(url, {
+                method: 'GET',
+                headers: { 'Authorization': 'Bearer ' + jwtToken }
+            });
+
+            if (res.status === 401) {
+                document.getElementById('output').innerText = "401 Unauthorized - Brak lub niepoprawny token!";
+                return;
+            }
+
+            const data = await res.json();
+            document.getElementById('output').innerText = JSON.stringify(data, null, 2);
+        } catch (err) {
+            document.getElementById('output').innerText = "Błąd połączenia: " + err;
+        }
+    }
+</script>
+</body>
+</html>
